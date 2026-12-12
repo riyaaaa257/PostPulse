@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PostPulse: Instagram Content Analyzer</title>
+<meta name="claude:search" content="PostPulse is an Instagram content analyzer. Check a caption against simple writing rules, or paste or upload post statistics as CSV to compare engagement by format and posting hour.">
+<style>
+:root{--bg:#f7f4ef;--card:#fff;--tx:#1b2230;--mu:#646d7b;--ac:#8a2f4f;--on:#fff;--ln:#e4ded5;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121317;--card:#1c1e25;--tx:#eeeef1;--mu:#a2a7b3;--ac:#f0a3bd;--on:#1b1013;--ln:#31343f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121317;--card:#1c1e25;--tx:#eeeef1;--mu:#a2a7b3;--ac:#f0a3bd;--on:#1b1013;--ln:#31343f;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif}
+main,nav,footer{max-width:680px;margin:auto;padding:14px 16px}
+nav{display:flex;gap:16px;flex-wrap:wrap}
+a{color:var(--ac)}
+h1{font:700 2.2rem/1.15 Georgia,serif;margin:28px 0 10px}
+h2{font-size:1.05rem;margin:0 0 8px}
+p,footer{color:var(--mu)}
+section{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:16px;margin-top:14px}
+button,.btn{font:inherit;border:0;border-radius:8px;background:var(--ac);color:var(--on);padding:10px 14px;cursor:pointer;display:inline-block;margin:8px 6px 0 0;text-decoration:none}
+textarea{width:100%;font:inherit;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:10px}
+#csv{font:13px/1.5 monospace;white-space:pre;overflow:auto}
+li{margin-bottom:6px}
+.row{margin:10px 0}
+.row span{display:flex;justify-content:space-between;font-size:.9rem}
+.bar{height:10px;border-radius:5px;background:var(--ac)}
+</style>
+</head>
+<body>
+<nav><b>PostPulse</b><a href="#home">Home</a><a href="#caption">Caption check</a><a href="#data">Post data</a></nav>
+<main>
+<div data-view="home">
+  <h1>Make your next post a better one.</h1>
+  <p>Check a caption before you publish, then learn from your numbers afterwards.</p>
+  <a class="btn" href="#caption">Check a caption</a><a class="btn" href="#data">Analyze post data</a>
+  <section><h2>How it works</h2><ol><li>Paste your caption for a quick checklist.</li><li>Add your post statistics as CSV.</li><li>See which formats and hours did best.</li></ol><p>Everything runs in your browser. Nothing you type is uploaded.</p></section>
+</div>
+<div data-view="caption" hidden>
+  <section><h2>Your caption</h2><textarea id="text" rows="7" aria-label="Caption" placeholder="Paste your caption here"></textarea><button id="check">Check caption</button></section>
+  <section aria-live="polite"><h2 id="score">Results</h2><ul id="tips"><li>Your checklist will appear here.</li></ul><p><small>These are writing rules of thumb, not a prediction of reach.</small></p></section>
+</div>
+<div data-view="data" hidden>
+  <section><h2>Your post data</h2><p>Keep the first line as it is. Add one post per line. The rows shown are made-up examples.</p>
+  <textarea id="csv" rows="8" aria-label="Post data as CSV"></textarea>
+  <button id="run">Analyze</button><button id="pick">Upload CSV</button><input type="file" id="file" accept=".csv" hidden></section>
+  <p id="status" role="status"></p>
+  <div id="out"><section><h2>Best formats</h2><div id="format"></div></section>
+  <section><h2>Best posting hours</h2><div id="hour"></div></section>
+  <section><h2>Top posts</h2><div id="top"></div></section></div>
+</div>
+</main>
+<footer>Built by Riya Bharti<br>Email: <a href="mailto:bharti.riya257@gmail.com">bharti.riya257@gmail.com</a></footer>
+<script>
+const $=id=>document.getElementById(id);
+function route(){
+  const name=['caption','data'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
+  document.querySelectorAll('[data-view]').forEach(v=>v.hidden=v.dataset.view!==name);
+  scrollTo(0,0);
+}
+addEventListener('hashchange',route);route();
+
+$('check').onclick=()=>{
+  const t=$('text').value.trim();
+  if(!t){$('score').textContent='Paste a caption first';$('tips').replaceChildren();return;}
+  const hook=t.split('\n')[0],tags=(t.match(/#[\p{L}\p{N}_]+/gu)||[]).length;
+  const rules=[
+    [hook.length<=125,'Short first line (125 characters or fewer)'],
+    [/[?\d]|\byou(r)?\b/i.test(hook),'Hook has a question, a number or “you”'],
+    [/\b(comment|save|share|follow|tag|tell|click|shop|try|dm)\b/i.test(t),'Has a call to action (save, comment, share…)'],
+    [tags>=1&&tags<=5,'Uses 1 to 5 hashtags (found '+tags+')'],
+    [t.length<200||t.includes('\n'),'Easy to scan (long captions need line breaks)']
+  ];
+  $('score').textContent=rules.filter(r=>r[0]).length+' of '+rules.length+' checks passed';
+  $('tips').replaceChildren(...rules.map(([ok,msg])=>{const li=document.createElement('li');li.textContent=(ok?'✅ ':'✏️ Fix: ')+msg;return li;}));
+};
+
+const NEED=['post_id','format','hour','reach','likes','comments','saves','shares'];
+$('csv').value=NEED.join(',')+'\n1,Reel,18,2400,150,12,30,18\n2,Carousel,13,1800,130,20,45,10\n3,Image,9,1500,60,4,6,3\n4,Reel,21,3100,170,15,25,30\n5,Carousel,18,2200,175,22,60,14\n6,Image,13,1200,55,6,5,2';
+function parse(text){
+  const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim());
+  const head=(lines.shift()||'').split(',').map(h=>h.trim().toLowerCase());
+  const missing=NEED.filter(n=>!head.includes(n));
+  if(missing.length)throw new Error('Missing columns: '+missing.join(', '));
+  if(!lines.length)throw new Error('Add at least one post');
+  return lines.map((l,i)=>{
+    const c=l.split(',').map(x=>x.trim()),p={};
+    NEED.forEach(n=>p[n]=c[head.indexOf(n)]);
+    const nums=NEED.slice(3);
+    if(!p.format||!p.hour||nums.some(n=>!p[n]||!(Number(p[n])>=0))||!(Number(p.reach)>0))throw new Error('Check the values on data row '+(i+1));
+    p.total=nums.slice(1).reduce((s,n)=>s+Number(p[n]),0);p.reach=Number(p.reach);
+    return p;
+  });
+}
+const rate=l=>100*l.reduce((s,p)=>s+p.total,0)/l.reduce((s,p)=>s+p.reach,0);
+function bars(id,items){
+  items.sort((a,b)=>b[1]-a[1]);
+  const max=items[0][1]||1;
+  $(id).replaceChildren(...items.slice(0,5).map(([name,v])=>{
+    const row=document.createElement('div'),head=document.createElement('span'),a=document.createElement('b'),b=document.createElement('span'),bar=document.createElement('div');
+    row.className='row';bar.className='bar';a.textContent=name;b.textContent=v.toFixed(2)+'%';bar.style.width=100*v/max+'%';
+    head.append(a,b);row.append(head,bar);return row;
+  }));
+}
+function run(){
+  try{
+    const posts=parse($('csv').value);
+    for(const key of ['format','hour']){
+      const g=Object.create(null);posts.forEach(p=>(g[p[key]]=g[p[key]]||[]).push(p));
+      bars(key,Object.entries(g).map(([k,l])=>[(key==='hour'?k+':00':k)+' ('+l.length+')',rate(l)]));
+    }
+    bars('top',posts.map(p=>['#'+p.post_id+' '+p.format,rate([p])]));
+    $('status').textContent='Analyzed '+posts.length+' posts. Small samples can mislead.';$('out').hidden=false;
+  }catch(e){$('status').textContent=e.message;$('out').hidden=true;}
+}
+$('run').onclick=run;
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];if(f){$('csv').value=await f.text();run();}e.target.value='';};
+run();
+</script>
+</body>
+</html>
